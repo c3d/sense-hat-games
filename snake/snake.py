@@ -4,6 +4,19 @@
 # position). 
 
 from sense_hat import SenseHat # For a real Sense HAT plugged into your Pi
+import subprocess
+
+
+def is_tor_active():
+    r = subprocess.run(["systemctl", "is-active", "tor@default"], capture_output=True, text=True)
+    return r.stdout.strip() == "active"
+
+
+def toggle_tor():
+    if is_tor_active():
+        subprocess.run(["sudo", "systemctl", "stop", "tor@default"])
+    else:
+        subprocess.run(["sudo", "systemctl", "start", "tor@default"])
 #from sense_emu import SenseHat # For the Sense HAT emulator
 from time import sleep
 from random import randint
@@ -21,6 +34,9 @@ inverted = True
 # short ribbon cable, so I had to use the Sense HAT upside down, and I inverted
 # the display and controls for this purpose. Change to False if you use your
 # Sense HAT in the correct orientation :)
+
+random_movements = True
+# Select random movements
 
 speed = 0.50
 # Not technically speed, but the initial time it takes for the snake to move 1 
@@ -58,7 +74,7 @@ def draw_snake(t):
     # This function is called with an argument of either 0 or 1. 
     # 0 means just draw the snake normally. 
     # 1 means add a segment
-    global snake_pos, snake_dir
+    global snake_pos
 
     if t==1:
             snake_pos.append(snake_pos[len(snake_pos)-2])
@@ -66,7 +82,6 @@ def draw_snake(t):
 	    # Duplicates the last segment by duplicating the last 2 values on the list.
 
     for i in range(1, len(snake_pos)-1):
-        global snake_pos
         snake_pos[len(snake_pos)-i]=snake_pos[len(snake_pos)-i-2]
 	# Move each segment, except the head, to where the segment in front of it was.     
     if snake_dir == 1:
@@ -89,16 +104,17 @@ def draw_snake(t):
         snake_pos[1]=7
     # If the snake wants to go beyond the screen, make it reappear from the opposite edge.
 
+    tor = is_tor_active()
     for i in range (0, int(len(snake_pos)/2)):
         if i==0:
-	    # Draw the snake head as a bright blue
-            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], 0, 255, 255)
+	    # Draw the snake head
+            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], (0, 255, 0) if tor else (0, 255, 255))
         elif i == 1:
-	    # Draw the first segment as a darker blue
-            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], 0, 127, 255)
+	    # Draw the first segment
+            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], (0, 200, 0) if tor else (0, 127, 255))
         else:
-	    # Draw all remaining segments as the darkest blue
-            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], 0, 0, 255)
+	    # Draw all remaining segments
+            sense.set_pixel(snake_pos[2*(i)], snake_pos[2*(i)+1], (0, 100, 0) if tor else (0, 0, 255))
 
 # Functions to change the direction of the snake
 def move_up():
@@ -131,10 +147,20 @@ else:
     sense.stick.direction_right = move_left
     sense.stick.direction_left = move_right
 
+# Map joystick press to toggle Tor
+sense.stick.direction_middle = toggle_tor
+
 # Main game loop
 while True:
     sense.clear()
-    
+
+    if random_movements:
+        match randint(0,6):
+            case 0: move_up()
+            case 1: move_down()
+            case 2: move_left()
+            case 3: move_right()
+
     end = False
     for i in range (1, int(len(snake_pos)/2)-1):
         # Because this loop runs as many times as the snake has segments (to check if the
